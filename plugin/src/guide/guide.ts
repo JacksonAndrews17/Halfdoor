@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { LwError } from '../contract/index.ts';
-import type { WorkKind } from '../contract/index.ts';
+import type { KindScore, WorkKind } from '../contract/index.ts';
 import type { LocalCore } from '../core/api.ts';
 import { loadConfig } from '../core/config.ts';
 import { createModelClient } from '../core/model.ts';
@@ -76,7 +76,7 @@ export interface GuideOptions extends BlockOptions {
   /** For tests: a stand-in for the download of the small private-detail model. */
   privacyCheck?: PrivacyCheck;
 }
-export interface GuideModels { state(): Promise<PageModels>; choose(app: string, name: string): Promise<void>; download(name: string, /** For these kinds of steps only, and the main model stays. */ kinds?: readonly WorkKind[]): Promise<void>; /** Gives kinds of steps to a model that is here, or back to the main one. */ team(kinds: readonly WorkKind[], name?: string): Promise<void>; /** Whether our tests found one on our list clearly better at something, and it fits here. */ worth(main: string): Better[]; cancel(): void; /** Deletes one of the models Halfdoor offers from Ollama. */ remove(name: string): Promise<void> }
+export interface GuideModels { state(): Promise<PageModels>; choose(app: string, name: string): Promise<void>; download(name: string, /** For these kinds of steps only, and the main model stays. */ kinds?: readonly WorkKind[]): Promise<void>; /** Gives kinds of steps to a model that is here, or back to the main one. */ team(kinds: readonly WorkKind[], name?: string): Promise<void>; /** Whether our tests found one on our list clearly better at something, and it fits here. */ worth(main: string, scores: readonly KindScore[]): Better[]; cancel(): void; /** Deletes one of the models Halfdoor offers from Ollama. */ remove(name: string): Promise<void> }
 export interface Guide { handle(req: IncomingMessage, res: ServerResponse): boolean; open(): void; /** Keeps Claude Code out of private folders, for the app's Settings screen. */ guard: { plan(): BlockPlan; add(sandbox: boolean): void }; /** The models on this computer, for the app's Settings screen. */ models: GuideModels; /** Setup from the chat. */ chat: Chat; /** A page is up or a download is running, so the helper must not stop. */ busy(): boolean; close(): void }
 
 const Body = {
@@ -307,7 +307,7 @@ export function createGuide(o: GuideOptions): Guide {
     open, chat,
     models: {
       async state() { const s = await state(); return { memory_gb: s.memory_gb, ...(s.card_gb && { card_gb: s.card_gb }), apps: s.apps.map(({ app, models }) => ({ app, models })), offers: s.offers, hiding_tested: [...HIDING_TESTED], ...(s.model && { chosen: s.model }), ...(s.download && { download: s.download }) } },
-      choose, download, team, worth: main => { const c = here; return c && modelPlace(home, loadConfig(home)) === 'here' ? worthGetting(main, m => { const j = judge(m, c); return j.fit !== 'too_large' && j.room }) : [] }, cancel: () => pull.cancel(),
+      choose, download, team, worth: (main, scores) => { const c = here; return c && modelPlace(home, loadConfig(home)) === 'here' ? worthGetting(main, m => { const j = judge(m, c); return j.fit !== 'too_large' && j.room }, undefined, scores) : [] }, cancel: () => pull.cancel(),
       async remove(name) {
         const ollama = (await apps(true)).find(a => a.app === 'Ollama'), exact = ollama && known(name) && has(ollama, name);
         if (!exact) throw new LwError('model_offline', 'That model could not be found in Ollama.');

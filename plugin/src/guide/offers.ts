@@ -1,5 +1,5 @@
 /** The list as people see it: for the setup page, the app, the chat and Halfdoor online. Nothing here may need Node. */
-import { MODELS, reported, tested } from './catalog.ts';
+import { MODELS, reported, tested, tried } from './catalog.ts';
 import { judge, memoryNote, speedText, suggest } from './fit.ts';
 import type { Computer, Judged } from './fit.ts';
 
@@ -27,7 +27,7 @@ export function offersFor(c: Computer, installed: (name: string) => boolean): Of
     const { name, title, maker, gb, good, weak, license } = j.model, note = memoryNote(j, c, best), own = tested(name);
     return {
       name, title, maker, gb, suggested: why !== undefined, fits: j.fit !== 'too_large', installed: installed(name), room: j.room,
-      about: [why, good, `Watch for: ${weak}`, reported(j.model), own ?? 'We haven\'t tested this one ourselves.', own && !HIDING_TESTED.includes(name) && 'We haven\'t tested how well it finds private details.'].filter(Boolean).join(' '),
+      about: [why, good, `Watch for: ${weak}`, reported(j.model), own ?? tried(name) ?? 'We haven\'t tested this one ourselves.', own && !HIDING_TESTED.includes(name) && 'We haven\'t tested how well it finds private details.'].filter(Boolean).join(' '),
       speed: j.fit === 'too_large' ? 'Likely to be very slow here, or to stop.' : speedText(j), license: license.note ? `${license.name}. ${license.note}` : `${license.name}, free for any use.`, license_page: license.page,
       ...(note && { note: note + (best || j.fit !== 'too_large' ? '' : ELSEWHERE) }),
     };

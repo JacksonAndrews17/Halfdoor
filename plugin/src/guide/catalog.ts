@@ -3,7 +3,8 @@
  * To update it: change a line, set CHECKED to today, and check the size on the model's page in Ollama's library and the license
  * on the page in `license.page`. Never write that we tested a model here. That comes from src/scores/tested.ts alone.
  */
-import { TESTED } from '../scores/tested.ts';
+import type { WorkKind } from '../contract/index.ts';
+import { SHORT, TESTED } from '../scores/tested.ts';
 
 export const CHECKED = '2027-01-02';
 /** Where the figures below come from. */
@@ -75,10 +76,10 @@ export const MODELS: readonly Model[] = [
   { name: 'qwen3.5:9b', maker: 'Alibaba', title: 'Qwen3.5 9B', gb: 7.6, used: 10, level: 5, good: 'Makes fewer mistakes than the 4B and takes about twice as long.', weak: 'Needs about 10 GB while it works. It did not fit beside other programs on a Mac with 16 GB.', license: apache('Qwen/Qwen3.5-9B') },
   {
     name: 'halfdoor-minicpm5:15b', maker: 'OpenBMB', title: 'MiniCPM5 15B, small version', gb: 7.2, used: 9, part: [2.5, 15], level: 3, second: true, good: 'Good at writing short texts, and quick for its size, because it uses a part of itself at a time.', weak: 'Much weaker at sorting and weighing things up than at writing. It needs a recent Ollama.', license: apache('openbmb/MiniCPM5-15B-A2.5B'),
-    // `used`: 8.0 on Linux, and 1 for the extra privacy check. The settings are the ones Hugging Face gives Ollama with this file.
+    // `used`: 8.0 on Linux, and 1 for the extra privacy check. The settings are the ones Hugging Face gives Ollama with this file, and `num_ctx`: how much it reads at once, in tokens. Without it a setting of Ollama's could make it take more memory than fits in 16 GB.
     make: {
       from: { url: 'https://huggingface.co/mradermacher/MiniCPM5-15B-A2.5B-i1-GGUF/resolve/00d8b761f5d7408a6e45c521991d06b5e863d688/MiniCPM5-15B-A2.5B.i1-Q3_K_M.gguf', bytes: 7_231_010_496 }, file: 'd879990b70fcbf2c6f9eeced4c04943d655f941148a0954e612e4e2705a06ea2',
-      template: '{{ if .System }}<s><|im_start|>system\n{{ .System }}<|im_end|>\n{{ end }}{{ if .Prompt }}<|im_start|>user\n{{ .Prompt }}<|im_end|>\n{{ end }}<|im_start|>assistant\n<think>\n\n</think>\n\n{{ .Response }}<|im_end|>\n', parameters: { stop: ['<s>', '<|im_start|>', '<|im_end|>', '<think>', '<|im_start|>user'] },
+      template: '{{ if .System }}<s><|im_start|>system\n{{ .System }}<|im_end|>\n{{ end }}{{ if .Prompt }}<|im_start|>user\n{{ .Prompt }}<|im_end|>\n{{ end }}<|im_start|>assistant\n<think>\n\n</think>\n\n{{ .Response }}<|im_end|>\n', parameters: { num_ctx: 8192, stop: ['<s>', '<|im_start|>', '<|im_end|>', '<think>', '<|im_start|>user'] },
     },
   },
   { name: 'gemma4:12b', maker: 'Google', title: 'Gemma 4 12B', gb: 8.0, level: 5, good: 'A strong middle size for reading and writing.', weak: 'A tight fit with 16 GB.', license: apache('google/gemma-4-12B-it') },
@@ -103,9 +104,15 @@ export const MODELS: readonly Model[] = [
 
 const bare = (name: string) => name.replace(/:latest$/, '');
 export const known = (name: string): Model | undefined => MODELS.find(m => bare(m.name) === bare(name));
+const SHORT_OF: Record<WorkKind, string> = { copy: 'copying', sort: 'sorting', judge: 'weighing things up', write: 'writing', check: 'checking answers' };
 const SHARE = { copy: 'of copied details right', sort: 'of sorting', judge: 'of questions that take thought', write: 'of texts without a fault', check: 'of checks on answers' };
 /** What others published about it, as theirs. */
 export const reported = (m: Model): string | undefined => m.says && `${m.says.who} reports ${m.says.what}${m.says.thinking ? ', with thinking first, which Halfdoor leaves out' : ''}. We haven\u2019t checked that figure.`;
+/** For a model that only did our short check. Never the same as tested. */
+export function tried(name: string): string | undefined {
+  const s = SHORT.find(x => x.model === bare(name));
+  return s && `So far it only did our short test of ${SHORT_OF[s.kind]}: ${s.right} of ${s.of} right, and ${s.main_right} for ${MODELS.find(m => m.name === s.main)!.title}. It hasn\u2019t done our longer test, or the one for finding private details.`;
+}
 /** What our own test found, or that there was none. The only place that says so. */
 export function tested(name: string): string | undefined {
   const t = TESTED.filter(x => x.model === bare(name));

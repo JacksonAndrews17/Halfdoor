@@ -14,6 +14,12 @@ const FINAL = { model: 'qwen3.5:4b', when: '2027-01-02', halfdoor: '45f9874', di
 /** The same set, version and Mac: wiki/stage-0.md, "NVIDIA's Nemotron 3.5 Bolt E4B on the same set". */
 const BOLT = { model: 'halfdoor-bolt:e4b', when: '2027-01-02', halfdoor: '45f9874', made: true } as const;
 const ONCE = 'One run, which was stopped once and carried on.';
+/**
+ * Suggested after our own short check only, because the owner decided so before the long test was done. These never count as tested:
+ * they are not in TESTED, and every place that shows them says what they rest on. Take a line out once its model has done the long test.
+ * wiki/stage-0.md, "MiniCPM5 15B on the short check". One run each.
+ */
+export const SHORT = [{ kind: 'write', model: 'halfdoor-minicpm5:15b', right: 17, main: 'qwen3.5:4b', main_right: 12, of: 20, note: 'We ran this short test ourselves, once for each model. It has not done our longer writing test yet, so its real work may turn out worse.', note_here: 'Its figure is from one run of ours, and your main model\u2019s is from the check on this computer. It has not done our longer writing test yet, so its real work may turn out worse.' }] as const satisfies readonly { kind: WorkKind; model: string; right: number; main: string; main_right: number; of: number; note: string; /** Where the main model was checked on this computer. */ note_here: string }[];
 /** wiki/stage-0.md, "Speed". The 2B was run twice, and this is the lower of the two. */
 export const TESTED: readonly Tested[] = [
   { model: 'qwen3.5:2b', kind: 'judge', right: 20, of: 40, when: '2027-01-01', on: CONTRACTS },

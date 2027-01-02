@@ -127,6 +127,20 @@ One run on the second set, through steps, on the same Mac and the same version, 
 - **What exactly was tested:** only the main file of `nemotron-3.5-bolt:e4b-q4_K_M` in Ollama's library (sha256 `c8af2b8aea10a690a1d9491db744a9446660173cb38fc489612b556615a69612`), with that model's own settings, without its image reader and its helper for speed. Another build under the same name can score differently.
 - **How it ran:** the run was stopped once by our memory limit and carried on from the saved answers. The full package had been started on this set before it and was stopped for the same reason, so it has no result here. Nothing in Halfdoor or the test was changed in between, and no request failed in the run above.
 
+### MiniCPM5 15B on the short check
+
+The short check's 20 writing tasks, one run each, on Linux. This is not the test above and can't be compared with it.
+
+| Model | Writing |
+|---|---|
+| MiniCPM5 15B, the small version Halfdoor sets up (Q3_K_M) | 17 of 20 |
+| MiniCPM5 15B, a larger version (Q4_K_M) | 18 of 20 |
+| `qwen3.5:4b`, from its own run of these tasks | 12 of 20 |
+
+- **It hasn't done the longer writing test.** With 20 tasks the difference can partly be chance, and by our usual rule it would be just too small to suggest a model. The owner chose to suggest it anyway, with that said on screen.
+- The larger version was weak elsewhere: 16 of 20 at copying, 10 at sorting and 9 at judging. So it is suggested for writing only.
+- How well it finds private details hasn't been measured. The main model does that.
+
 ## What gets past redaction
 
 All files, people and details are invented. The worker is assumed to copy out the whole file, which is the hardest case.

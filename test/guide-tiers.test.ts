@@ -5,6 +5,7 @@ import { APPLE_CHIPS, canDownload, judge, suggest } from '../src/guide/fit.ts';
 import type { Computer } from '../src/guide/fit.ts';
 import { appleChip, nvidia, registry } from '../src/guide/hardware.ts';
 import { HIDING_TESTED, offersFor } from '../src/guide/offers.ts';
+import { SHORT } from '../src/scores/tested.ts';
 import { TESTED } from '../src/scores/tested.ts';
 
 const mac = (memory_gb: number, chip: Computer['chip'], more: Partial<Computer> = {}): Computer => ({ system: 'mac', memory_gb, ...(chip && { chip }), ...more });
@@ -55,7 +56,7 @@ test('advice on memory: none when it fits, and never a refusal', () => {
   assert.match(of(mac(16, 'm3'), 'gpt-oss:20b').note!, /by our estimate.*too little/);
   assert.match(of(pc(4), 'granite4.2:3b').note!, /too little.*another|too little.*16 GB works better/);
   assert.equal(offersFor(pc(4), () => false).length, MODELS.length, 'the whole list is there on any computer');
-  for (const o of offersFor(mac(16, 'm3'), () => false)) assert.match(o.about, tested(o.name) ? /Our test: \d+ of \d+|Our tests on invented files: \d+%/ : /haven't tested this one/);
+  for (const o of offersFor(mac(16, 'm3'), () => false)) assert.match(o.about, tested(o.name) ? /Our test: \d+ of \d+|Our tests on invented files: \d+%/ : SHORT.some(s => s.model === o.name) ? /only did our short test/ : /haven't tested this one/);
 });
 
 test('any name from the library or Hugging Face can be typed, and no cloud model or other address', () => {

@@ -16,11 +16,11 @@ export async function teamFor(home: string, scores: LocalScores, models: Pick<Gu
   const on = config.model.team ?? {}, used = Object.values(on), bare = (n: string) => n.replace(/:latest$/, ''), main = config.model.name;
   const names = app.models.filter(m => bare(m) !== bare(main)).sort((a, b) => Number(used.includes(b)) - Number(used.includes(a))).slice(0, MOST);
   await scores.refresh(names);
-  const others = names.map(model => { const p = scores.page(model), title = app.app === 'Ollama' ? known(model)?.title : undefined; return { model, ...(title && { title }), scores: p?.scores ?? [], checked: !!p?.checked, ...(p?.minutes && { minutes: p.minutes }), ...(p?.check?.state === 'failed' && { failed: p.check.why ?? '' }) } });
+  const others = names.map(model => { const p = scores.page(model), title = app.app === 'Ollama' ? known(model)?.title : undefined; return { model, ...(title && { title }), scores: p?.scores ?? [], ...(p?.made && { made: p.made }), checked: !!p?.checked, ...(p?.minutes && { minutes: p.minutes }), ...(p?.check?.state === 'failed' && { failed: p.check.why ?? '' }) } });
   const c = scores.checking, run = c && c !== main ? scores.page(c)?.check : undefined, mine = scores.forPerson(main);
   return {
     main, on, missing: [...new Set(used.filter(n => !app.models.some(m => bare(m) === bare(n))))], others, scores: mine, better: better({ model: main, scores: mine }, others),
-    worth: app.app !== 'Ollama' ? [] : models.worth(main).filter(w => !names.some(n => bare(n) === w.model)).flatMap(w => { const m = known(w.model); return m ? [{ ...w, title: m.title, gb: m.gb }] : [] }),
+    worth: app.app !== 'Ollama' ? [] : models.worth(main, mine).filter(w => !names.some(n => bare(n) === w.model)).flatMap(w => { const m = known(w.model); return m ? [{ ...w, title: m.title, gb: m.gb }] : [] }),
     ...(c && run && { check: { model: c, done: run.done, of: run.of, waiting: run.waiting } }),
   };
 }

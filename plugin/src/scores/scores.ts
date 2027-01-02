@@ -49,6 +49,7 @@ export interface PageScores {
   /** Replaced under the same name since it was checked. */ changed: boolean;
   /** Could we tell? Missing until the model app has answered. */ notices?: 'yes' | 'partly' | 'no';
   /** Minutes a check is likely to take. Missing when the size is not known. */ minutes?: { from: number; to: number };
+  /** Halfdoor made it, and it is still just as it was made. */ made?: true;
   /** Every kind was checked. */ checked: boolean; /** The person marked answers. */ marks: boolean;
   check?: { state: 'running' | 'stopped' | 'failed'; done: number; of: number; kind: WorkKind; /** A job or the chat is using the model. */ waiting: boolean; minutes_left?: number; /** Why it failed. */ why?: string };
 }
@@ -262,7 +263,7 @@ export function createScores(o: ScoresOptions): LocalScores {
       const last = c?.seconds !== undefined && Math.max(1, Math.round(c.seconds / 60));
       const minutes = last ? { from: last, to: last } : m?.facts.bytes ? minutesFor(m.facts.bytes, tasks.length) : undefined;
       return {
-        model: name, scores, notes, ...(m?.facts.billions && { billions: m.facts.billions }), ...(m?.facts.context && { context: m.facts.context }),
+        model: name, scores, notes, ...(m?.facts.made && { made: true as const }), ...(m?.facts.billions && { billions: m.facts.billions }), ...(m?.facts.context && { context: m.facts.context }),
         changed: !!m?.was_checked, ...(m && { notices: noticesChange(m.facts) }), ...(minutes && { minutes }),
         checked: !!c && WORK_KINDS.every(k => c.kinds[k]), marks: !!marks && [marks.open, marks.private].some(x => Object.keys(x).length > 0),
         ...(r && { check: { state: r.state, done: r.done, of: r.of, kind: r.kind, waiting: r.waiting, ...(r.state === 'running' && r.done >= 5 && { minutes_left: Math.max(1, Math.ceil(r.ms / r.done * (r.of - r.done) / 60_000)) }), ...(r.why && { why: r.why }) } }),

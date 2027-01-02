@@ -9,10 +9,11 @@ import type { KindScore, LwError, ToolInput, WorkKind } from '../src/contract/in
 import { Config } from '../src/contract/config.ts';
 import { createModelClient, Seat } from '../src/core/model.ts';
 import { isMade, known, MODELS } from '../src/guide/catalog.ts';
-import { suggest } from '../src/guide/fit.ts';
+import { judge, suggest } from '../src/guide/fit.ts';
+import { offersFor } from '../src/guide/offers.ts';
 import { createPuller } from '../src/guide/models.ts';
 import { readFacts } from '../src/scores/facts.ts';
-import { TESTED } from '../src/scores/tested.ts';
+import { SHORT, TESTED } from '../src/scores/tested.ts';
 import type { AnswerRequest } from '../src/fake-model/server.ts';
 import { measured } from '../src/scores/rules.ts';
 import { better, isBetter, worthGetting } from '../src/scores/team.ts';
@@ -215,10 +216,36 @@ test('NVIDIA\'s model is suggested for two kinds of work where it fits, and neve
   assert.deepEqual(better({ model: 'qwen3.5:4b', scores: scores('qwen3.5:4b') }, [{ model: BOLT.name, scores: scores(BOLT.name) }, { model: 'qwen3.5:9b', scores: scores('qwen3.5:9b') }]).map(b => [b.kind, b.model]), [['judge', BOLT.name], ['check', BOLT.name]], 'the 9B was tested on other files');
 });
 
+test('the writer is suggested from our short check alone, says so, and never counts as tested', () => {
+  const W = 'halfdoor-minicpm5:15b', MAIN = 'qwen3.5:4b', fits = (memory_gb: number) => worthGetting(MAIN, m => judge(m, { system: 'mac', memory_gb, chip: 'm3' }).fit !== 'too_large');
+  assert.deepEqual(fits(16).map(b => [b.kind, b.model, b.basis]), [['judge', BOLT.name, 'tested_by_us'], ['write', W, 'short_check'], ['check', BOLT.name, 'tested_by_us']]);
+  assert.deepEqual(fits(8), []);
+  const w = fits(16)[1]!; assert.deepEqual([w.right, w.main_right, w.tasks], [0.85, 0.6, 20]); assert.match(w.note!, /short test.*not done our longer writing test/);
+  assert.deepEqual(worthGetting('gemma4:12b', () => true), [], 'it was compared with one main model only');
+  assert.ok(!TESTED.some(t => SHORT.some(x => x.model === t.model)));
+  for (const gb of [8, 16, 32, 64]) assert.ok(!suggest({ system: 'mac', memory_gb: gb, chip: 'm3' }).some(s => s.model.name === W));
+  const about = offersFor({ system: 'mac', memory_gb: 16, chip: 'm3' }, () => false).find(o => o.name === W)!.about;
+  assert.match(about, /only did our short test of writing: 17 of 20 right, and 12 for/); assert.doesNotMatch(about, /Our tests? on invented|haven't tested this one/);
+  assert.ok(Number(known(W)!.make!.parameters.num_ctx) <= 16_000);
+  // Once it is here: still offered, until something found on this computer says otherwise.
+  const main = { model: MAIN, scores: TESTED.filter(t => t.model === MAIN).map(t => measured(t.kind, 'tested_by_us', t)) }, s = (basis: 'short_check' | 'own_files', right: number) => [measured('write', basis, { right, of: 20 })];
+  const offered = (scores: KindScore[], made: { made?: true } = { made: true }, m = main) => better(m, [{ model: W, scores, ...made }]).map(b => b.kind);
+  assert.deepEqual(offered([]), ['write']); assert.deepEqual(offered([{ ...s('short_check', 1)[0]!, basis: 'guess' }]), ['write']); assert.deepEqual(offered(s('short_check', 17)), ['write']);
+  assert.deepEqual(offered(s('short_check', 13)), []); assert.deepEqual(offered(s('own_files', 20)), []); assert.deepEqual(offered([], {}), [], 'another file under the same name');
+  assert.deepEqual(offered([], { made: true }, { model: MAIN, scores: s('own_files', 9) }), []);
+  // Another build of the main model, so our figure for it doesn't count and its check here does.
+  const here = (right: number) => ({ model: MAIN, scores: s('short_check', right) });
+  assert.deepEqual(offered(s('short_check', 16), { made: true }, here(18)), []); assert.deepEqual(offered(s('short_check', 17), { made: true }, here(13)), [], 'both were checked here, so the usual rule decides');
+  assert.deepEqual(offered([], { made: true }, here(18)), []); assert.deepEqual(offered([], { made: true }, here(12)), ['write']);
+  const worth = (scores: KindScore[]) => worthGetting(MAIN, m => m.name === W, undefined, scores);
+  assert.deepEqual(worth(here(18).scores), []); assert.deepEqual(worth(s('own_files', 9)), []); assert.deepEqual(worth(main.scores).map(b => b.main_right), [0.6]);
+  const [b] = worth(here(10).scores); assert.equal(b!.main_right, 0.5); assert.match(b!.note!, /your main model.s is from the check on this computer/);
+});
+
 test('a pinned file goes straight into Ollama, and only if it is exactly that file', async () => {
   const W = known('halfdoor-minicpm5:15b')!, { createHash } = await import('node:crypto'), real = { from: W.make!.from, file: W.make!.file }, good = Buffer.alloc(3e5, 7), sha = createHash('sha256').update(good).digest('hex');
-  const file = (r = W.make!) => `FROM /m/blobs/sha256-${r.file}\nTEMPLATE "${r.template}"\n${(r.parameters.stop as string[]).map(x => `PARAMETER stop ${x}`).join('\n')}\nLICENSE Apache 2.0\n`;
-  assert.ok(isMade(W.make!, file())); assert.ok(!isMade(W.make!, file().replace('{{ .Prompt }}', '{{ .Prompt }} Be kind.'))); assert.ok(!isMade(W.make!, file() + 'MESSAGE user hello\n'));
+  const file = (r = W.make!) => `FROM /m/blobs/sha256-${r.file}\nTEMPLATE "${r.template}"\nPARAMETER num_ctx ${r.parameters.num_ctx}\n${(r.parameters.stop as string[]).map(x => `PARAMETER stop ${x}`).join('\n')}\nLICENSE Apache 2.0\n`;
+  assert.ok(isMade(W.make!, file())); assert.ok(!isMade(W.make!, file().replace('num_ctx 8192', 'num_ctx 65536')), 'a larger size takes more memory than we said'); assert.ok(!isMade(W.make!, file().replace('{{ .Prompt }}', '{{ .Prompt }} Be kind.'))); assert.ok(!isMade(W.make!, file() + 'MESSAGE user hello\n'));
   const run = async (sent: Buffer, o: { had?: boolean; free?: number } = {}) => {
     const calls: string[] = []; let kept = !!o.had;
     const server = createServer((req, res) => {

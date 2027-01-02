@@ -261,7 +261,7 @@ export interface PageModels {
 export interface PageTeam {
   main: string; /** As chosen. */ on: Partial<Record<WorkKind, string>>;
   /** Chosen, and not in the model app now. */ missing: string[];
-  /** In the same app. */ others: { model: string; title?: string; scores: KindScore[]; /** Every kind was measured here. */ checked: boolean; minutes?: { from: number; to: number }; /** Why the last check of it did not finish. */ failed?: string }[];
+  /** In the same app. */ others: { model: string; title?: string; scores: KindScore[]; /** As Halfdoor made it. */ made?: true; /** Every kind was measured here. */ checked: boolean; minutes?: { from: number; to: number }; /** Why the last check of it did not finish. */ failed?: string }[];
   scores: KindScore[];
   /** Measured to be clearly better than the main one, and here. */ better: Better[];
   /** The same by our own tests, for models that are not here yet. */ worth: (Better & { title: string; gb: number })[];

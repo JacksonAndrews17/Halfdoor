@@ -11,9 +11,9 @@ import { createModelClient, Seat } from '../src/core/model.ts';
 import type { Own } from '../src/core/model.ts';
 import { me, setup } from './helpers.ts';
 
-const GB = 2 ** 30, BOLT = 'halfdoor-bolt:e4b', MAIN = 'qwen3.5:4b';
+const GB = 2 ** 30, BOLT = 'halfdoor-bolt:e4b', MAIN = 'qwen3.5:4b', WRITER = 'halfdoor-minicpm5:15b';
 /** As measured on the Mac: what Ollama said, and the size of the file. */
-const PS: Record<string, number> = { [MAIN]: 3.97e9, [BOLT]: 3347526451, theirs: 1e9, small: 1e9 }, FILE: Record<string, number> = { [MAIN]: 3.4e9, [BOLT]: 6180449047, theirs: 1e9, small: 1e9 };
+const PS: Record<string, number> = { [MAIN]: 3.97e9, [BOLT]: 3347526451, [WRITER]: 3e9, theirs: 1e9, small: 1e9 }, FILE: Record<string, number> = { [MAIN]: 3.4e9, [BOLT]: 6180449047, [WRITER]: 7231010496, theirs: 1e9, small: 1e9 };
 
 async function ollama(t: TestContext, o: { format?: string; /** How long a model stays listed after it was asked to close. */ closing?: number; answers?: () => Promise<unknown> | undefined } = {}) {
   const open = new Set<string>(), log: string[] = [], now = { cloud: false, most: 0, stays: false, fail: false };
@@ -47,6 +47,13 @@ for (const gb of [8, 16, 18]) test(`${gb} GB: only one model is open, in both di
   for (const n of [MAIN, BOLT, MAIN, MAIN, BOLT]) await m.ask(seat, n);
   assert.deepEqual(m.log, [`ask ${MAIN}`, `close ${MAIN}`, `ask ${BOLT}`, `close ${BOLT}`, `ask ${MAIN}`, `ask ${MAIN}`, `close ${MAIN}`, `ask ${BOLT}`]);
   assert.equal(m.now.most, 1);
+});
+
+test('three models take turns too, each gone before the next, and one left by an earlier run goes first', async t => {
+  const m = await ollama(t, { closing: 60 }), seat = seatOf(16); m.open.add(WRITER);
+  for (const n of [MAIN, BOLT, WRITER, BOLT, MAIN]) await m.ask(seat, n);
+  assert.deepEqual(m.asks(), [MAIN, BOLT, WRITER, BOLT, MAIN].map(n => `ask ${n}`)); assert.equal(m.now.most, 1);
+  assert.deepEqual(m.log.filter(l => l.startsWith('close')), [WRITER, MAIN, BOLT, WRITER, BOLT].map(n => `close ${n}`));
 });
 
 test('with 16 GB even two small models are not open together, and with more both stay if everything open fits', async t => {
