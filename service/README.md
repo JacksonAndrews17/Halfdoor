@@ -12,6 +12,7 @@ It also helps people find a model for their own computer. `ask_about_computer` g
 | `src/lines.ts`, `src/ranker.ts` | Splits a document into lines and picks the ones that matter, with ms-marco-MiniLM-L6-v2 |
 | `src/choose.ts` | Picks Light or Standard for a computer and a document |
 | `page/answer.ts` | The larger model that answers in the browser, when the person asks for it |
+| `src/download.ts`, `page/shelf.ts` | Its download, in parts of 16 MB. Each is checked and kept at once, so a broken connection or a closed page costs little. `src/parts.ts` has the checksums |
 | `src/spot.ts` | Rules for what the private-detail model misses |
 | `page/computer.ts`, `src/computer.ts` | The page about the person's computer, and the exact text it can send |
 | `src/server.ts` | The four tools, and the one address the page sends to |

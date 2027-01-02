@@ -2,15 +2,17 @@
  * The larger model that can answer in the browser, so that nothing has to go to Claude. It needs a graphics chip and a
  * large download, so the page only offers it where it will work, and starts it only after a yes.
  */
-import { getDefaultModelCache } from '@litert-lm/core/model-cache';
 import { ask, reading, room } from '../src/chat.ts';
 import { machine } from '../src/choose.ts';
+import { bytesIn } from '../src/download.ts';
+import { PART, SUMS as PARTS } from '../src/parts.ts';
 import type { Model } from './chat.ts';
 import { graphics } from './graphics.ts';
+import { buckets, hasSome, removeAll, shelf } from './shelf.ts';
 
 export type Why = 'phone' | 'browser' | 'graphics' | 'memory' | 'space';
-/** One fixed version. `head` is the start of the file, which lists the checksums of all its parts. See chat.ts. */
-const MODEL: Model = { url: 'https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/c6a1202a829ddd234650c1adaebfa7215c935c8b/gemma-4-E2B-it-gpu.litertlm', sha256: '3128b3d7ac7f261fce24d69fb25f1c6138be9abda54f54d6693c759564121396', size: 2_386_877_044, head: { bytes: 16_384, sha256: 'd0a5abb096b8d02952a58eb509478b58a606994bb8c432e81511769373d15f66' } };
+/** One fixed version. Every part of it has its checksum in parts.ts. */
+const MODEL: Model = { url: 'https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/c6a1202a829ddd234650c1adaebfa7215c935c8b/gemma-4-E2B-it-gpu.litertlm', sha256: '3128b3d7ac7f261fce24d69fb25f1c6138be9abda54f54d6693c759564121396', size: 2_386_877_044, part: PART, sums: PARTS };
 export const CHAT = { name: 'Gemma 4 E2B', maker: 'Google', license: 'Apache 2.0', bytes: MODEL.size, from: 'huggingface.co' };
 /**
  * Below these a page would take too long to read, or an answer too long to write. They leave room, because the same chip can be
@@ -22,27 +24,21 @@ export async function canAnswer(): Promise<{ ok: true } | { ok: false; why: Why 
   const no = (why: Why) => ({ ok: false as const, why }), { phone, memory } = machine(navigator as Navigator & { deviceMemory?: number });
   if (phone) return no('phone');
   // Without these the model would be downloaded again on every visit, or not run at all. Chrome and Edge have both.
-  if (!navigator.gpu || !('Suspending' in WebAssembly) || !getDefaultModelCache()) return no('browser');
+  if (!navigator.gpu || !('Suspending' in WebAssembly) || !buckets()) return no('browser');
   if (memory === undefined || memory < MEMORY) return no('memory');
   const chip = await graphics();
   if (!chip?.fits || chip.sums < SUMS || chip.copies < COPIES) return no('graphics');
-  if (!await kept()) { const { quota = 0, usage = 0 } = await navigator.storage.estimate(); if (quota - usage < MODEL.size * SPARE) return no('space') }
+  const left = MODEL.size - await here();
+  if (left) { const { quota = 0, usage = 0 } = await navigator.storage.estimate(); if (quota - usage < left * SPARE) return no('space') }
   return { ok: true };
 }
-export async function kept(): Promise<boolean> { return !!(await getDefaultModelCache()?.list?.().catch(() => []))?.some(m => m.sha256 === MODEL.sha256) }
-type Buckets = { keys(): Promise<string[]>; open(name: string): Promise<{ caches: CacheStorage }>; delete(name: string): Promise<void> };
-const store = () => ({ all: (navigator as Navigator & { storageBuckets?: Buckets }).storageBuckets, name: getDefaultModelCache()?.name });
-/** True for half a download too. That is kept, so that it can go on later. */
-export async function hasSome(): Promise<boolean> {
-  const { all, name } = store();
-  if (!all || !name || !(await all.keys()).includes(name)) return false;
-  const { caches } = await all.open(name);
-  return (await Promise.all((await caches.keys()).map(async k => (await (await caches.open(k)).keys()).length))).some(n => n > 0);
-}
+/** How many bytes of the model are in the browser already. */
+export async function here(): Promise<number> { return await hasSome() ? bytesIn(MODEL, await (await shelf(MODEL.sha256)).numbers()) : 0 }
+export { hasSome };
 /** Removes all of it, half a download included. */
-export async function forget(): Promise<void> { unload(); const { all, name } = store(); if (all && name) await all.delete(name) }
+export async function forget(): Promise<void> { unload(); await removeAll() }
 
-type Note = { id: number; got?: number; text?: string; error?: string; end?: { text?: string; speed?: number } };
+type Note = { id: number; got?: number; waiting?: boolean; text?: string; error?: string; end?: { text?: string; speed?: number } };
 let worker: Worker | undefined, ready = false, count = 0;
 const waits = new Map<number, { note: (n: Note) => void; no: (e: Error) => void }>();
 function drop(e: Error): void { worker?.terminate(); worker = undefined; ready = false; const all = [...waits.values()]; waits.clear(); for (const w of all) w.no(e) }
@@ -61,11 +57,11 @@ function send(message: object, note: (n: Note) => void): { id: number; end: Prom
 export const unload = (): void => drop(new Error('stopped'));
 
 /** Returns at once when the model is already running. */
-export async function load(onProgress: (done: number, total: number) => void, signal: AbortSignal): Promise<void> {
+export async function load(onProgress: (done: number, total: number, waiting: boolean) => void, signal: AbortSignal): Promise<void> {
   signal.throwIfAborted();
   if (ready && worker) return;
   signal.addEventListener('abort', unload, { once: true });
-  try { await send({ load: MODEL }, n => { if (n.got !== undefined) onProgress(n.got, MODEL.size) }).end; ready = true }
+  try { await send({ load: MODEL }, n => { if (n.got !== undefined) onProgress(n.got, MODEL.size, !!n.waiting) }).end; ready = true }
   // A model that didn't start can leave the graphics chip's memory full.
   catch (e) { drop(e as Error); throw e } finally { signal.removeEventListener('abort', unload) }
 }

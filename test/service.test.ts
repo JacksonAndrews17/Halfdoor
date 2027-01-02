@@ -236,6 +236,14 @@ test('a question about health is noticed, and others are not', () => {
   assert.ok(!aboutHealth(['How much is the rent?', 'notice period']));
 });
 
+test('in a table, words for a role or a thing stay readable, and names in the same columns are hidden', () => {
+  const show = (t: string) => { const text = prepare(t); return result(pieces(text, { ...choices, found: gather(text) })) };
+  const table = show('## Sheet: Repairs\n\nRepair | Cost | Who pays\nBoiler service | 120 | Landlord\nBroken window | 85 | Tenant\nRadiator | 60 | Petra Lindqvist\nFence panel | 240 | The letting agent\nDoor | 15 | Omar');
+  for (const s of ['Boiler service', '| Landlord', '| Tenant', 'Radiator', 'The letting agent']) assert.ok(table.includes(s), `${s} not in: ${table}`);
+  for (const s of ['Petra', 'Lindqvist', 'Omar']) assert.ok(!table.includes(s), `${s} in: ${table}`);
+  // A name that only contains such a word is still a name.
+  assert.ok(!show('Repair | Cost | Who pays\nDoor | 1 | Agent Okonkwo\nRoof | 2 | Tenant\nWall | 3 | Landlord').includes('Okonkwo'));
+});
 test('rows of a spreadsheet stay whole, and the columns of names and phones in it are hidden', () => {
   const row = (name: string, phone: string) => `${name} | ${phone} | Paid in full. Wants the early slot again next year, if there is one. ${'Ask again. '.repeat(25).trim()}`, text = `## Sheet: Crew\n\nCrew list\nName | Phone | Notes\n${[row('Oona Vey', '0455 11'), row('Bram Holt', '0455 12'), row('Ife Cole', '0455 13')].join('\n')}`;
   assert.deepEqual(toLines(text), text.split('\n').filter(Boolean));

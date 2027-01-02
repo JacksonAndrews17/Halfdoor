@@ -16,7 +16,7 @@ You can also have Halfdoor look for private details only around the lines you're
 
 ## Answering on your own computer
 
-On a computer with a good graphics chip and at least 16 GB of memory, in Chrome or Edge, the page also offers to answer by itself. Nothing then goes to Claude, unless you decide to send the lines after all. A larger model does this, Gemma 4 E2B by Google. Your browser downloads it once, 2.4 GB, and only after you press the button that says so. You can remove it again on the first screen.
+On a computer with a good graphics chip and at least 16 GB of memory, in Chrome or Edge, the page also offers to answer by itself. Nothing then goes to Claude, unless you decide to send the lines after all. A larger model does this, Gemma 4 E2B by Google. Your browser downloads it once, 2.4 GB, and only after you press the button that says so. If the connection breaks off or you close the page, the download goes on later from where it stopped. You can remove it again on the first screen.
 
 It suits facts such as amounts, dates and names. It is weaker at "why" questions and long lists, and Claude is better at advice and writing. **It can be wrong.** In a small trial with 40 questions about invented documents, 30 answers were right, 8 were incomplete and 2 were wrong. The page shows the lines to check the answer against. In a long document the model reads only the parts around those lines, and the page tells you so.
 

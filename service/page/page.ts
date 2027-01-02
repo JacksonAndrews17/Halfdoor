@@ -358,16 +358,18 @@ function tellApp(at: 'app' | 'app-more' | 'app-here') {
 // ---------- Answering on this computer ----------
 /** Nothing from this part goes anywhere. It starts only when the person asks, and a download only after they saw its size. */
 let able: ReturnType<typeof chat.canAnswer> | undefined, answering: AbortController | undefined;
-const gb = (chat.CHAT.bytes / 1e9).toFixed(1);
+const big = (bytes: number) => (bytes / 1e9).toFixed(1), gb = big(chat.CHAT.bytes);
+/** Nothing for the first few parts, which would read as 0.0 GB. */
+const already = (bytes: number) => bytes >= 5e7 ? `${big(bytes)} of ${gb} GB is already here` : '';
 /** The button that deletes the model shows for half a download too. */
 async function someKept() { $('kept-chat').hidden = !await chat.hasSome().catch(() => false) }
 async function offerHere() {
-  const mine = run, ok = (await (able ??= chat.canAnswer().catch(() => ({ ok: false as const, why: 'browser' as const })))).ok, has = ok && await chat.kept().catch(() => false);
+  const mine = run, ok = (await (able ??= chat.canAnswer().catch(() => ({ ok: false as const, why: 'browser' as const })))).ok, here = ok ? await chat.here().catch(() => 0) : 0, has = here === chat.CHAT.bytes, some = has ? '' : already(here);
   void someKept();
   if (mine !== run) return;
   $('offer-here').hidden = !ok;
-  $('offer-size').textContent = has ? 'The model is already in your browser.' : `The first time, your browser downloads ${gb} GB and keeps it. That is ${chat.CHAT.name} by ${chat.CHAT.maker}, a free model.`;
-  button('answer-here').textContent = has ? 'Answer here' : `Download ${gb} GB and answer here`;
+  $('offer-size').textContent = has ? 'The model is already in your browser.' : some ? `${some}, and the download goes on from there.` : `The first time, your browser downloads ${gb} GB and keeps it. That is ${chat.CHAT.name} by ${chat.CHAT.maker}, a free model.`;
+  button('answer-here').textContent = has ? 'Answer here' : some ? 'Go on with the download and answer here' : `Download ${gb} GB and answer here`;
 }
 function leaveHere() { answering?.abort(); answering = undefined; $('offer-here').hidden = true }
 async function answerHere() {
@@ -381,7 +383,7 @@ async function answerHere() {
   const say = (words: string, value?: number) => { $('here-state').textContent = words; const bar = $<HTMLProgressElement>('here-bar'); if (value === undefined) bar.removeAttribute('value'); else bar.value = value };
   screen('here'); say('Getting the model ready.');
   try {
-    await chat.load((done, total) => { if (going()) say(done < total ? `Downloading: ${(done / 1e9).toFixed(1)} of ${(total / 1e9).toFixed(1)} GB. Your browser keeps it, so this happens once.` : 'Starting the model.', done < total ? 100 * done / total : undefined) }, stop.signal);
+    await chat.load((done, total, waiting) => { if (going()) say(waiting ? `The connection broke off. Trying again by itself. ${already(done) && `${already(done)}.`}` : done < total ? `Downloading: ${big(done)} of ${gb} GB. Your browser keeps what is here, also if you close this page.` : 'Starting the model.', done < total ? 100 * done / total : undefined) }, stop.signal);
     if (!going()) return;
     say('Reading your document.');
     const out = await chat.answer({ question, text: lines.join('\n'), picks }, t => { if (going()) { $('here-text').textContent = t; say('Writing the answer.') } }, stop.signal);
@@ -391,8 +393,10 @@ async function answerHere() {
   } catch (e) {
     void someKept();
     if (!going()) return;
-    console.warn(e); answering = undefined; screen('review');
-    notice((e as Error)?.message === 'download' ? "The model couldn't be downloaded. Check your connection, or send the lines to Claude instead." : (e as Error)?.message === 'wrong-file' ? "The downloaded model was not the one we tested, so this page refused it. You can still send the lines to Claude. Nothing was sent." : "This computer couldn't answer by itself. You can still send the lines to Claude. Nothing was sent.");
+    const here = await chat.here().catch(() => 0);
+    if (!going()) return;
+    console.warn(e); answering = undefined; screen('review'); void offerHere();
+    notice((e as Error)?.message === 'download' ? `The download stopped, because the connection kept breaking off. ${already(here) && `${already(here)}, and the next try goes on from there. `}You can also send the lines to Claude instead.` : (e as Error)?.message === 'wrong-file' ? "The downloaded model was not the one we tested, so this page refused it. You can still send the lines to Claude. Nothing was sent." : "This computer couldn't answer by itself. You can still send the lines to Claude. Nothing was sent.");
   }
 }
 
@@ -427,7 +431,7 @@ $('slower').querySelector('button')!.onclick = e => setLevel((e.currentTarget as
 $('cannot-less').querySelector('button')!.onclick = e => { setLevel((e.currentTarget as HTMLElement).dataset.level as Level); resume() };
 button('thorough').onclick = () => { quick = false; draw(); void check() };
 button('answer-here').onclick = () => void answerHere();
-button('here-stop').onclick = button('here-claude').onclick = () => { answering?.abort(); answering = undefined; screen('review') };
+button('here-stop').onclick = button('here-claude').onclick = () => { answering?.abort(); answering = undefined; screen('review'); void offerHere() };
 button('here-again').onclick = reset;
 button('here-copy').onclick = async () => { await navigator.clipboard.writeText($('here-text').textContent ?? ''); button('here-copy').textContent = 'Copied'; setTimeout(() => { button('here-copy').textContent = 'Copy' }, 1500) };
 button('drop-chat').onclick = async () => { chat.unload(); await chat.forget(); $('kept-chat').hidden = true };

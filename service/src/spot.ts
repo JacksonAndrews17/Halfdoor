@@ -22,6 +22,11 @@ const HOME = /^(?:room|rm|flat|unit|apartment|apt|bed|plot|house|door|cabin)(?: 
 /** The cells of one row. Commas inside quotes don't split. */
 const cells = (line: string, by: string): string[] => by === ',' ? [...line.matchAll(/(?:^|,)(?:"((?:[^"]|"")*)"|([^,]*))/g)].map(m => (m[1] ?? m[2] ?? '').trim()) : line.replace(/^\||\|$/g, '').split(by).map(c => c.trim());
 const EMPTY = /^(?:yes|no|none|nil|n\/?a|tbc|tba|unknown|total|pending|same|as above|all|various)$/i;
+/** A cell made only of these says what somebody is, not who, as under "Who pays". None of them is a usual surname. */
+const ROLE = new Set(('the a our your my and or of & me us we you them both either neither everyone nobody someone shared split half self internal external '
+  + 'landlord landlords landlady tenant tenants lodger leaseholder freeholder leasehold freehold client clients customer customers supplier suppliers contractor contractors subcontractor employer employee employees owner owners buyer seller vendor purchaser agent agents letting lettings managing housing association '
+  + 'insurer insurance council company manager management staff office school bank plumber electrician cleaner gardener caretaker parent parents guest guests member members committee team department').split(' '));
+const role = (v: string) => { const w = v.toLowerCase().match(/[\p{L}\p{N}&'’-]+/gu) ?? []; return w.length > 0 && w.every(x => ROLE.has(x)) };
 /** "Bell, Harmony" is Harmony Bell, and either half can turn up alone. */
 const turned = (v: string): Secret[] => { const m = /^(\p{Lu}[\p{L}'’-]+), ?(\p{Lu}[\p{L}'’-]+)/u.exec(v); return m ? [`${m[2]} ${m[1]}`, m[1]!, m[2]!].map(value => ({ kind: 'name', value })) : [] };
 function tables(text: string): Secret[] {
@@ -35,7 +40,7 @@ function tables(text: string): Secret[] {
     const kinds = head.map(h => COLUMN.find(([re]) => re.test(h))?.[1]);
     // "1 (front, big)" in a list of tenants says where somebody lives. Without people in the table a room is only a room.
     if (kinds.includes('name')) head.forEach((h, c) => { if (HOME.test(h.replace(/[*_]/g, ''))) kinds[c] = 'address' });
-    for (const row of lines.slice(i + 1, end)) cells(row, by).forEach((value, c) => { const kind = kinds[c]; if (kind && !(kind === 'id' && /^(?:\d{1,4}[./-]){1,2}\d{2,4}$|^\d{1,2} \p{L}{3,9} \d{4}$/u.test(value) && !/birth|dob|born/i.test(head[c]!)) && value.length > 1 && /[\p{L}\p{N}]/u.test(value) && !EMPTY.test(value) && (!ordinary(value) || (/^\p{Lu}/u.test(value) && (kind === 'name' || kind === 'address')))) { out.push({ kind, value }); if (kind === 'name') out.push(...turned(value)) } });
+    for (const row of lines.slice(i + 1, end)) cells(row, by).forEach((value, c) => { const kind = kinds[c]; if (kind && !(kind === 'id' && /^(?:\d{1,4}[./-]){1,2}\d{2,4}$|^\d{1,2} \p{L}{3,9} \d{4}$/u.test(value) && !/birth|dob|born/i.test(head[c]!)) && value.length > 1 && /[\p{L}\p{N}]/u.test(value) && !EMPTY.test(value) && !(kind === 'name' && role(value)) && (!ordinary(value) || (/^\p{Lu}/u.test(value) && (kind === 'name' || kind === 'address')))) { out.push({ kind, value }); if (kind === 'name') out.push(...turned(value)) } });
     i = end - 1; break;
   }
   return out;

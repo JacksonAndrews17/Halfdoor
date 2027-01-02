@@ -1,8 +1,10 @@
 /** Runs the larger model beside the page. The document and the question come in, and the answer goes back to the page. Nothing leaves the browser. */
 import { Engine, loadLiteRtLm } from '@litert-lm/core';
 import type { Conversation } from '@litert-lm/core';
-import { getDefaultModelCache, prefetchModel } from '@litert-lm/core/model-cache';
 import { ANSWER_TOKENS, SYSTEM, TOKENS } from '../src/chat.ts';
+import { download, QUIET } from '../src/download.ts';
+import type { File } from '../src/download.ts';
+import { shelf, tidy } from './shelf.ts';
 
 type Ask = { id: number } & ({ load: Model } | { ask: string } | { stop: true });
 // The model's program writes notes about itself to the console, which nobody here needs.
@@ -10,20 +12,14 @@ for (const k of ['log', 'info', 'debug', 'warn', 'error'] as const) console[k] =
 let engine: Engine | undefined, talk: Conversation | undefined, busy: Promise<unknown> = Promise.resolve();
 const tell = (id: number, note: object) => postMessage({ id, ...note });
 
-export interface Model { url: string; sha256: string; size: number; head: { bytes: number; sha256: string } }
-/**
- * The file starts with a list of its parts and their checksums. The library refuses a part that doesn't match its line in
- * that list, and the list itself has to be the one we tested. So a swapped file is refused as well as a broken one.
- */
-async function fetched(id: number, { head, ...model }: Model): Promise<Blob> {
-  const cache = getDefaultModelCache()!;
-  await prefetchModel(model, { cache, onProgress: p => { if (p.source === 'network') tell(id, { got: p.loadedBytes }) } }).catch(e => { throw (e as Error)?.name === 'QuotaExceededError' ? e : new Error('download') });
-  const blob = await cache.get(model);
-  if (!blob) throw new Error('download');
-  const sum = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.slice(0, head.bytes).arrayBuffer()))].map(b => b.toString(16).padStart(2, '0')).join('');
-  if (sum !== head.sha256 || blob.size !== model.size) { await cache.clear?.(); throw new Error('wrong-file') }
-  return blob;
-}
+export interface Model extends File { sha256: string }
+/** Until the time is up, or the computer is online again. */
+const wait = (seconds: number) => new Promise<void>(done => { const end = () => { clearTimeout(timer); removeEventListener('online', end); done() }, timer = setTimeout(end, seconds * 1000); addEventListener('online', end) });
+/** One tab at a time, so that two don't download the same. */
+const fetched = (id: number, model: Model): Promise<Blob> => navigator.locks.request('halfdoor-model', async () => {
+  await tidy(model.sha256);
+  return download(model, await shelf(model.sha256), p => tell(id, p), { fetch: fetch.bind(self), wait, quiet: QUIET });
+});
 async function load(id: number, model: Model): Promise<void> {
   if (!engine) {
     const blob = await fetched(id, model);

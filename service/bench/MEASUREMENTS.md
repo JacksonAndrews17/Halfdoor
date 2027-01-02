@@ -417,3 +417,18 @@ Claude names what to look for. A person who types a question doesn't, and "What 
 - Allowing more lines without splitting the question helped much less (256 of 322).
 - The cost: about three more lines to check, and finding them takes two to three times as long for such a question. Questions from Claude and questions with one part are looked up as before.
 - The splitting only knows English question words.
+
+## Ordinary words hidden in tables, 2027-01-02
+
+In an Excel file about repairs, "Landlord", "Tenant" and "Boiler" were hidden as names, so Claude couldn't say who pays. A column headed "Who pays" counted as a column of names, and "boiler" was missing from our list of everyday words. Now a cell made only of words for a role is left alone there, and the list has more words for things in a house, an office and a car. A word that the model is sure about stays hidden.
+
+Compared on all 412 files of the seen sets, and on the 40 tables among them once more as Excel rows. Standard level, whole documents, nobody's answers:
+
+| | Before | After |
+|---|---|---|
+| Names, addresses, numbers and birth dates readable, all files | 112 of 9,653 | 112 of 9,653 |
+| The same in the 40 tables as Excel rows | 15 of 1,705 | 15 of 1,705 |
+| Hidden without being on the list, all files | 3,276 of 17,669 | 3,264 of 17,657 |
+| The same in the 40 tables as Excel rows | 623 of 2,956 | 620 of 2,953 |
+
+No name became readable in any file. The gain is small, because these files have few such words: most of what is hidden without need is something else. These files are all seen, so this only compares two versions.
